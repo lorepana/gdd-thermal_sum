@@ -1,0 +1,44 @@
+print('Saves the dataset as a series of dekads geotiffs and performs resampling.')
+        # Saves the dataset as a series of dekads geotiffs and performs resampling.
+        for dk in range(1, shifted_end_dekad + 1):
+            da_dek = ds_tavg_sum.sel(dekads=dk).compute()
+            da_dek.rio.to_raster(resampling_geotiff + os.sep + 'tsum_dekad_' + str(dk).zfill(2) + '.tif')
+
+            with rasterio.open(resampling_geotiff + os.sep + 'tsum_dekad_' + str(dk).zfill(2) + '.tif') as geodst:
+                # resample data to target shape
+                data = geodst.read(
+                    out_shape=(
+                        geodst.count,
+                        int(new_height),
+                        int(new_width)
+                    ),
+                    resampling=Resampling.average
+                )
+                transform = geodst.transform * geodst.transform.scale(
+                    (geodst.width / data.shape[-1]),
+                    (geodst.height / data.shape[-2])
+                )
+                ## Write outputs
+                # set properties for output
+                dst_kwargs = geodst.meta.copy()
+                dst_kwargs.update(
+                    {
+                        "crs": geodst.crs,
+                        "transform": transform,
+                        "width": data.shape[-1],
+                        "height": data.shape[-2],
+                        "nodata": 0,
+                    }
+                )
+
+                with rasterio.open(
+                        resampling_geotiff + os.sep + 'resampled/tsum_dekad_' + str(dk).zfill(2) + '_temp.tif', "w",
+                        **dst_kwargs) as dst:
+                    # iterate through bands
+                    for i in range(data.shape[0]):
+                        dst.write(data[i].astype(rasterio.float32), i + 1)
+                    dst.close()
+                    sh.copy2(resampling_geotiff + os.sep + 'resampled/tsum_dekad_' + str(dk).zfill(2) + '_temp.tif',
+                             resampling_geotiff + os.sep + 'resampled/tsum_dekad_' + str(dk).zfill(2) + '.tif')
+                    os.remove(resampling_geotiff + os.sep + 'resampled/tsum_dekad_' + str(dk).zfill(2) + '_temp.tif')
+                geodst.close()
